@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>宛名を挿入</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font: 14px/1.6 "Yu Gothic UI", "Hiragino Sans", Meiryo, sans-serif; color: #242424; background: #fff; }
+  .person { border: 0; border-top: 1px solid #ddd; margin: 0; padding: 12px 0; min-width: 0; }
+  .who { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; }
+  .who input { width: 16px; height: 16px; flex: none; }
+  .fields { display: grid; grid-template-columns: 4em 1fr; gap: 6px; align-items: center; margin-top: 8px; }
+  .fields input { width: 100%; min-width: 0; padding: 6px 8px; font: inherit; border: 1px solid #888; border-radius: 4px; }
+  .off .fields { display: none; }
+  h2 { font-size: 14px; margin: 12px 0 4px; }
+  #preview { white-space: pre-wrap; overflow-wrap: anywhere; background: #f3f3f3; padding: 10px; border-radius: 4px; min-height: 42px; }
+  button { font: inherit; padding: 8px 14px; border-radius: 4px; cursor: pointer; }
+  #insert { width: 100%; margin-top: 12px; background: #0f6cbd; border: 1px solid #0f6cbd; color: #fff; font-weight: 600; }
+  #insert:disabled { background: #e0e0e0; border-color: #e0e0e0; color: #666; cursor: default; }
+  #reload { width: 100%; margin-top: 8px; background: #fff; border: 1px solid #888; color: inherit; }
+  :focus-visible { outline: 2px solid #0f6cbd; outline-offset: 2px; }
+  #status { margin: 10px 0 0; min-height: 1.6em; }
+</style>
+</head>
+<body>
+  <div id="people"></div>
+  <h2>挿入する宛名</h2>
+  <div id="preview"></div>
+  <button id="insert" type="button" disabled>本文の先頭に挿入</button>
+  <button id="reload" type="button">宛先を読み直す</button>
+  <p id="status" role="status"></p>
+  <script src="atena.js"></script>
+  <script src="taskpane.js"></script>
+</body>
+</html>
