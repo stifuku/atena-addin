@@ -21,6 +21,11 @@
   #insert:disabled { background: #e0e0e0; border-color: #e0e0e0; color: #666; cursor: default; }
   #reload { width: 100%; margin-top: 8px; background: #fff; border: 1px solid #888; color: inherit; }
   :focus-visible { outline: 2px solid #0f6cbd; outline-offset: 2px; }
+  details { margin-top: 12px; border-top: 1px solid #ddd; padding-top: 12px; }
+  summary { cursor: pointer; }
+  details p { margin: 8px 0; }
+  details input { display: block; width: 100%; margin: 6px 0; font: inherit; }
+  #forget { background: #fff; border: 1px solid #888; color: inherit; }
   #status { margin: 10px 0 0; min-height: 1.6em; }
 </style>
 </head>
@@ -31,6 +36,13 @@
   <button id="insert" type="button" disabled>本文の先頭に挿入</button>
   <button id="reload" type="button">宛先を読み直す</button>
   <p id="status" role="status"></p>
+  <details>
+    <summary>連絡先から会社名を取り込む</summary>
+    <p id="count"></p>
+    <label for="csv">Outlookから書き出した連絡先（CSV）</label>
+    <input id="csv" type="file" accept=".csv,text/csv">
+    <button id="forget" type="button" hidden>取り込んだ連絡先を消す</button>
+  </details>
   <script src="atena.js"></script>
   <script src="taskpane.js"></script>
 </body>

@@ -75,21 +75,24 @@
   }
 
   // memory = { people: { email: {c, n} }, domains: { domain: company } }
-  function guess(recipient, memory, ownDomain, ignorePerson) {
+  // contacts = { people: { email: {c, n} }, domains: { domain: company } }（連絡先CSV由来）
+  function guess(recipient, memory, ownDomain, contacts, ignorePerson) {
     var email = String(recipient.emailAddress || "").toLowerCase();
     var domain = domainOf(email);
     var saved = !ignorePerson && memory.people[email];
     if (saved) return { company: saved.c, name: saved.n };
     var parsed = parseDisplayName(recipient.displayName);
     var internal = domain && domain === ownDomain;
+    var book = contacts || { people: {}, domains: {} };
+    var contact = book.people[email] || { c: "", n: "" };
     return {
-      company: internal ? "" : (memory.domains[domain] || parsed.company),
-      name: parsed.name
+      company: internal ? "" : (contact.c || memory.domains[domain] || book.domains[domain] || parsed.company),
+      name: contact.n || parsed.name
     };
   }
 
   // 入力内容を覚える。推定どおりの人は保存せず、容量を節約する
-  function remember(memory, recipient, value, ownDomain) {
+  function remember(memory, recipient, value, ownDomain, contacts) {
     var email = String(recipient.emailAddress || "").toLowerCase();
     var domain = domainOf(email);
     if (!email) return;
@@ -97,7 +100,7 @@
       memory.domains[domain] = value.company;
     }
     delete memory.people[email];
-    var g = guess(recipient, memory, ownDomain, true);
+    var g = guess(recipient, memory, ownDomain, contacts, true);
     if (g.company !== value.company || g.name !== value.name) {
       memory.people[email] = { c: value.company, n: value.name };
     }
@@ -120,7 +123,55 @@
     return "";
   }
 
-  var api = { parseDisplayName: parseDisplayName, guess: guess, remember: remember, trim: trim, formatLine: formatLine, domainOf: domainOf };
+  function parseCsv(text) {
+    var out = [], row = [], cell = "", quoted = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (quoted) {
+        if (ch !== '"') cell += ch;
+        else if (text[i + 1] === '"') { cell += '"'; i++; }
+        else quoted = false;
+      } else if (ch === '"') quoted = true;
+      else if (ch === ",") { row.push(cell); cell = ""; }
+      else if (ch === "\n") { row.push(cell); out.push(row); row = []; cell = ""; }
+      else if (ch !== "\r") cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); out.push(row); }
+    return out;
+  }
+
+  // Outlook の連絡先 CSV（日本語・英語の見出し）を読む
+  function parseContacts(text) {
+    var table = parseCsv(String(text).replace(/^\uFEFF/, ""));
+    var head = (table.shift() || []).map(function (h) { return h.normalize("NFKC").trim(); });
+    var find = function (re) { return head.findIndex(function (h) { return re.test(h); }); };
+    var mails = head.map(function (h, i) {
+      return /(e-?mail|メール)/i.test(h) && !/(type|display|種類|表示)/i.test(h) ? i : -1;
+    }).filter(function (i) { return i >= 0; });
+    var company = find(/^(company|company name|会社|会社名|勤務先)$/i);
+    var last = find(/^(last name|surname|姓)$/i);
+    var first = find(/^(first name|given name|名)$/i);
+    var full = find(/^(display name|full name|name|表示名|氏名|名前)$/i);
+    if (!mails.length || company < 0) throw new Error("メールアドレスと会社名の列が見つかりません");
+
+    var book = { people: {}, domains: {} };
+    table.forEach(function (r) {
+      var at = function (i) { return i < 0 ? "" : String(r[i] || "").normalize("NFKC").trim(); };
+      var c = at(company).replace(/\(株\)/g, "株式会社").replace(/\(有\)/g, "有限会社");
+      var l = at(last), f = at(first);
+      var latin = /^[\x00-\x7F]+$/.test(l + f);
+      var n = cleanName([latin ? f : l, latin ? l : f].filter(Boolean).join(" ")) || parseDisplayName(at(full)).name;
+      mails.forEach(function (i) {
+        var email = at(i).toLowerCase(), domain = domainOf(email);
+        if (!domain || (!c && !n)) return;
+        book.people[email] = { c: c, n: n };
+        if (c && !FREE_MAIL.test(domain) && !book.domains[domain]) book.domains[domain] = c;
+      });
+    });
+    return book;
+  }
+
+  var api = { parseContacts: parseContacts, parseDisplayName: parseDisplayName, guess: guess, remember: remember, trim: trim, formatLine: formatLine, domainOf: domainOf };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Atena = api;
 })(this);

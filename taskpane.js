@@ -2,7 +2,8 @@
 (function () {
   "use strict";
   var KEY = "atenaMemory", MAX_BYTES = 28000;
-  var rows = [], memory, ownDomain = "", busy = false;
+  var CONTACTS_KEY = "atenaContacts";
+  var rows = [], contacts = null, memory, ownDomain = "", busy = false;
   var $ = function (id) { return document.getElementById(id); };
 
   function status(text) { $("status").textContent = text; }
@@ -24,6 +25,17 @@
     var saved = Office.context.roamingSettings.get(KEY) || {};
     memory = { people: saved.people || {}, domains: saved.domains || {} };
     ownDomain = Atena.domainOf(mailbox.userProfile.emailAddress);
+    // 共有ブラウザー環境でも他サイトと混ざらないよう、Office の区画キーを付ける
+    CONTACTS_KEY = (Office.context.partitionKey || "") + CONTACTS_KEY;
+    try { contacts = JSON.parse(localStorage.getItem(CONTACTS_KEY)); } catch (e) { contacts = null; }
+    showContacts();
+    $("csv").onchange = importCsv;
+    $("forget").onclick = function () {
+      try { localStorage.removeItem(CONTACTS_KEY); } catch (e) { return fail(e); }
+      contacts = null;
+      showContacts();
+      status("取り込んだ連絡先を消しました。");
+    };
     $("reload").onclick = load;
     $("insert").onclick = insert;
     if (Office.context.requirements.isSetSupported("Mailbox", "1.7")) {
@@ -41,12 +53,36 @@
       rows.forEach(function (r) { before[r.recipient.emailAddress] = r; });
       rows = list.map(function (rec) {
         var old = before[rec.emailAddress];
-        var g = old || Atena.guess(rec, memory, ownDomain);
+        var g = old || Atena.guess(rec, memory, ownDomain, contacts);
         return { recipient: rec, company: g.company, name: g.name, on: old ? old.on : true };
       });
       render();
       status(rows.length ? "" : "「宛先」にメールアドレスを入れてください。");
     }).catch(fail);
+  }
+
+  function showContacts() {
+    var n = contacts ? Object.keys(contacts.people).length : 0;
+    $("count").textContent = n ? n + "件のメールアドレスを取り込み済みです。" : "まだ取り込んでいません。";
+    $("forget").hidden = !n;
+  }
+
+  function importCsv() {
+    var file = $("csv").files[0];
+    if (!file) return;
+    file.arrayBuffer().then(function (buf) {
+      var text;
+      try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+      catch (e) { text = new TextDecoder("shift_jis").decode(buf); }
+      var book = Atena.parseContacts(text);
+      var n = Object.keys(book.people).length;
+      if (!n) throw new Error("取り込める連絡先がありません");
+      localStorage.setItem(CONTACTS_KEY, JSON.stringify(book));
+      contacts = book;
+      rows = [];
+      showContacts();
+      return load().then(function () { status(n + "件のメールアドレスを取り込みました。"); });
+    }).catch(fail).then(function () { $("csv").value = ""; });
   }
 
   function render() {
@@ -125,7 +161,7 @@
 
   function save() {
     rows.forEach(function (r) {
-      if (r.on && Atena.formatLine(r)) Atena.remember(memory, r.recipient, r, ownDomain);
+      if (r.on && Atena.formatLine(r)) Atena.remember(memory, r.recipient, r, ownDomain, contacts);
     });
     Atena.trim(memory, MAX_BYTES);
     Office.context.roamingSettings.set(KEY, memory);
